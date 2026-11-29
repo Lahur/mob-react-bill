@@ -4,10 +4,10 @@ import { ActivityIndicator, StyleSheet } from 'react-native';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Spacing } from '@/constants/theme';
-import { useKeycloakAuth } from '@/contexts/auth-context';
+import { useAuth } from '@/contexts/auth-context';
 
 export function AuthGate({ children }: { children: ReactNode }) {
-  const { user, isLoading, error, canLogin, login } = useKeycloakAuth();
+  const { user, isLoading, error, canLogin, login } = useAuth();
   const attempted = useRef(false);
 
   useEffect(() => {

@@ -10,7 +10,7 @@ import { Provider } from 'react-redux';
 import { AnimatedSplashOverlay } from '@/components/animated-icon';
 import { AppDrawerContent } from '@/components/app-drawer-content';
 import { AuthGate } from '@/components/auth-gate';
-import { KeycloakAuthProvider } from '@/contexts/auth-context';
+import { AuthProvider } from '@/contexts/auth-context';
 import { store } from '@/store';
 import { useTheme } from '@/hooks/use-theme';
 
@@ -24,7 +24,7 @@ function TabLayout() {
   const colorScheme = useColorScheme();
   const theme = useTheme();
   return (
-    <KeycloakAuthProvider>
+    <AuthProvider>
       <Provider store={store}>
         <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
           <AnimatedSplashOverlay />
@@ -86,7 +86,7 @@ function TabLayout() {
           </AuthGate>
         </ThemeProvider>
       </Provider>
-    </KeycloakAuthProvider>
+    </AuthProvider>
   );
 }
 

@@ -5,7 +5,7 @@ import { StyleSheet, View } from 'react-native';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Spacing } from '@/constants/theme';
-import { useKeycloakAuth } from '@/contexts/auth-context';
+import { useAuth } from '@/contexts/auth-context';
 import { useTheme } from '@/hooks/use-theme';
 
 const DRAWER_GROUPS: { label?: string; routeNames: string[] }[] = [
@@ -16,7 +16,7 @@ const DRAWER_GROUPS: { label?: string; routeNames: string[] }[] = [
 
 export function AppDrawerContent(props: DrawerContentComponentProps) {
   const { state, navigation, descriptors } = props;
-  const { user, logout } = useKeycloakAuth();
+  const { user, logout } = useAuth();
   const theme = useTheme();
   const displayName = user?.name ?? user?.email ?? 'Korisnik';
 

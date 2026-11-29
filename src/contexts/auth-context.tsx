@@ -4,25 +4,26 @@ import * as AuthSession from 'expo-auth-session';
 import * as WebBrowser from 'expo-web-browser';
 
 import {
+  authClientId,
+  authRedirectUri,
+  authScopes,
   clearTokens,
+  discovery,
   fetchUser,
-  getDiscovery,
   getEndSessionUrl,
-  keycloakClientId,
-  keycloakRedirectUri,
-  keycloakScopes,
   persistTokens,
   restoreSession,
-} from '@/services/keycloak-client';
+  revokeRefreshToken,
+} from '@/services/auth-client';
 
-export type KeycloakUser = {
+export type AuthUser = {
   name?: string;
   email?: string;
   preferredUsername?: string;
 };
 
 type AuthContextValue = {
-  user: KeycloakUser | null;
+  user: AuthUser | null;
   isLoading: boolean;
   error: string | null;
   canLogin: boolean;
@@ -32,74 +33,66 @@ type AuthContextValue = {
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
-export function useKeycloakAuth() {
+export function useAuth() {
   const context = useContext(AuthContext);
-  if (!context) throw new Error('useKeycloakAuth must be used within a KeycloakAuthProvider');
+  if (!context) throw new Error('useAuth must be used within an AuthProvider');
   return context;
 }
 
-function toUser(info: Record<string, unknown>): KeycloakUser {
+function toUser(info: Record<string, unknown>): AuthUser {
   return {
     name: typeof info.name === 'string' ? info.name : undefined,
     email: typeof info.email === 'string' ? info.email : undefined,
-    preferredUsername: typeof info.preferred_username === 'string' ? info.preferred_username : undefined,
+    // Cognito's userInfo has the pool username in "username" (the user's sub with email sign-in).
+    preferredUsername: typeof info.username === 'string' ? info.username : undefined,
   };
 }
 
-export function KeycloakAuthProvider({ children }: { children: ReactNode }) {
-  const [discovery, setDiscovery] = useState<AuthSession.DiscoveryDocument | null>(null);
-  const [user, setUser] = useState<KeycloakUser | null>(null);
+export function AuthProvider({ children }: { children: ReactNode }) {
+  const [user, setUser] = useState<AuthUser | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const idTokenRef = useRef<string | undefined>(undefined);
   const restoreAttempted = useRef(false);
-
-  useEffect(() => {
-    getDiscovery().then(setDiscovery);
-  }, []);
 
   const [request, , promptAsync] = AuthSession.useAuthRequest(
     {
-      clientId: keycloakClientId,
-      redirectUri: keycloakRedirectUri,
-      scopes: keycloakScopes,
+      clientId: authClientId,
+      redirectUri: authRedirectUri,
+      scopes: authScopes,
       usePKCE: true,
     },
     discovery,
   );
 
   useEffect(() => {
-    if (!discovery || restoreAttempted.current) return;
+    if (restoreAttempted.current) return;
     restoreAttempted.current = true;
-    restoreSession().then(async (tokens) => {
-      if (!tokens) {
-        setIsLoading(false);
-        return;
-      }
-      idTokenRef.current = tokens.idToken;
-      const info = await fetchUser(tokens.accessToken);
-      setUser(toUser(info));
-      setIsLoading(false);
-    });
-  }, [discovery]);
+    restoreSession()
+      .then(async (tokens) => {
+        if (!tokens) return;
+        const info = await fetchUser(tokens.accessToken);
+        setUser(toUser(info));
+      })
+      .catch((err) => Sentry.captureException(err))
+      .finally(() => setIsLoading(false));
+  }, []);
 
   const login = useCallback(async () => {
-    if (!request || !discovery) return;
+    if (!request) return;
     setIsLoading(true);
     try {
       const result = await promptAsync();
       if (result.type === 'success') {
         const tokens = await AuthSession.exchangeCodeAsync(
           {
-            clientId: keycloakClientId,
+            clientId: authClientId,
             code: result.params.code,
-            redirectUri: keycloakRedirectUri,
+            redirectUri: authRedirectUri,
             extraParams: { code_verifier: request.codeVerifier ?? '' },
           },
           discovery,
         );
         await persistTokens(tokens);
-        idTokenRef.current = tokens.idToken;
         const info = await fetchUser(tokens.accessToken);
         setUser(toUser(info));
         setError(null);
@@ -112,15 +105,16 @@ export function KeycloakAuthProvider({ children }: { children: ReactNode }) {
     } finally {
       setIsLoading(false);
     }
-  }, [request, discovery, promptAsync]);
+  }, [request, promptAsync]);
 
   const logout = useCallback(async () => {
-    const endSessionUrl = await getEndSessionUrl(idTokenRef.current);
-    if (endSessionUrl) {
-      await WebBrowser.openAuthSessionAsync(endSessionUrl, keycloakRedirectUri);
+    try {
+      await revokeRefreshToken();
+    } catch (err) {
+      Sentry.captureException(err);
     }
+    await WebBrowser.openAuthSessionAsync(getEndSessionUrl(), authRedirectUri);
     await clearTokens();
-    idTokenRef.current = undefined;
     setUser(null);
   }, []);
 
